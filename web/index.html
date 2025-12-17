@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hermes Monitor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #0b1224;
+      --card: #131c32;
+      --accent: #38bdf8;
+      --accent-2: #a855f7;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --danger: #f97316;
+      --success: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Space Grotesk', 'Segoe UI', sans-serif;
+      background: radial-gradient(circle at 20% 20%, rgba(56,189,248,0.08), transparent 35%),
+                  radial-gradient(circle at 80% 0%, rgba(168,85,247,0.08), transparent 30%),
+                  linear-gradient(135deg, #0b1224 0%, #0f172a 60%, #0a0f1d 100%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      padding: 32px 28px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      letter-spacing: 0.5px;
+    }
+    .subtitle { color: var(--muted); margin-top: 4px; font-size: 14px; }
+    .chip {
+      padding: 8px 12px;
+      background: rgba(56,189,248,0.1);
+      border: 1px solid rgba(56,189,248,0.4);
+      border-radius: 12px;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    main { padding: 0 28px 32px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(255,255,255,0.05);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.35);
+    }
+    .card h3 { margin: 0 0 12px; font-size: 16px; color: #dbeafe; }
+    .metric-row { display: flex; justify-content: space-between; margin: 6px 0; color: var(--muted); font-size: 14px; }
+    .metric-row strong { color: var(--text); }
+    .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+    label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 4px; }
+    input, select {
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: #0c1425;
+      color: var(--text);
+      min-width: 80px;
+    }
+    button {
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(56,189,248,0.5);
+      background: linear-gradient(120deg, rgba(56,189,248,0.25), rgba(168,85,247,0.25));
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 600;
+      transition: transform 0.1s ease, box-shadow 0.15s ease;
+    }
+    button:hover { transform: translateY(-1px); box-shadow: 0 10px 20px rgba(0,0,0,0.25); }
+    button:active { transform: translateY(0); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      font-size: 13px;
+    }
+    th, td { padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: left; }
+    th { color: var(--muted); font-weight: 500; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(34,197,94,0.12);
+      color: var(--success);
+      border: 1px solid rgba(34,197,94,0.35);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pill.orange { background: rgba(249,115,22,0.1); color: var(--danger); border-color: rgba(249,115,22,0.35); }
+    .flex { display: flex; gap: 10px; align-items: center; }
+    .muted { color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Hermes Dashboard</h1>
+      <div class="subtitle">Monitoreo en vivo (Go port, /api/*)</div>
+    </div>
+    <div class="chip" id="statusChip">Cargando…</div>
+  </header>
+  <main>
+    <div class="grid" style="margin-bottom:16px;">
+      <div class="card">
+        <h3>Tráfico global (últimos 60 min)</h3>
+        <div id="boardStats"></div>
+      </div>
+      <div class="card">
+        <h3>Cola temporal (analyzer)</h3>
+        <div id="queueStats"></div>
+      </div>
+      <div class="card">
+        <h3>Azure / TCP</h3>
+        <div id="syncStats"></div>
+      </div>
+      <div class="card">
+        <h3>Generar paquetes sintéticos</h3>
+        <div class="actions">
+          <div>
+            <label for="qty">Cantidad</label>
+            <input id="qty" type="number" value="10" min="1" />
+          </div>
+          <div>
+            <label for="prob">Prob. dual (%)</label>
+            <input id="prob" type="number" value="30" min="0" max="100" />
+          </div>
+          <div>
+            <label for="dual">Dual reception</label>
+            <select id="dual">
+              <option value="true">Sí</option>
+              <option value="false">No</option>
+            </select>
+          </div>
+        </div>
+        <div class="actions">
+          <button onclick="generatePackets()">Lanzar generación</button>
+          <span class="muted" id="genResult"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Enviar un solo paquete (completo)</h3>
+        <div class="actions" style="flex-wrap:wrap;">
+          <div>
+            <label for="singleMac">MAC</label>
+            <input id="singleMac" type="text" value="01-02-03-04-05-06" />
+          </div>
+          <div>
+            <label for="singleGw">Gw ID</label>
+            <input id="singleGw" type="number" value="1" min="0" />
+          </div>
+          <div>
+            <label for="singleRx">Rx ID</label>
+            <input id="singleRx" type="number" value="1" min="0" />
+          </div>
+          <div>
+            <label for="singleRxAnt">Rx Ant</label>
+            <input id="singleRxAnt" type="number" value="1" min="0" />
+          </div>
+          <div>
+            <label for="singleRxFw">Rx FW</label>
+            <input id="singleRxFw" type="text" value="3.006" />
+          </div>
+          <div>
+            <label for="singleSeq">Seq</label>
+            <input id="singleSeq" type="number" value="1" min="0" max="255" />
+          </div>
+          <div>
+            <label for="singleServ">Serv</label>
+            <input id="singleServ" type="number" value="1" min="0" max="255" />
+          </div>
+          <div>
+            <label for="singleRssi">RSSI</label>
+            <input id="singleRssi" type="number" value="-50" />
+          </div>
+          <div>
+            <label for="singleFw">FW</label>
+            <input id="singleFw" type="text" value="1.0.0" />
+          </div>
+          <div>
+            <label for="singleBatt">Batería</label>
+            <input id="singleBatt" type="number" step="0.01" value="3.7" />
+          </div>
+          <div>
+            <label for="singleTemp">Temp</label>
+            <input id="singleTemp" type="number" value="25" />
+          </div>
+          <div>
+            <label for="singlePeak">Peak</label>
+            <input id="singlePeak" type="number" value="0" min="0" max="1" />
+          </div>
+          <div>
+            <label for="singleState">State</label>
+            <input id="singleState" type="text" value="1" />
+          </div>
+          <div>
+            <label for="singleError">Error</label>
+            <input id="singleError" type="number" value="0" min="0" />
+          </div>
+          <div>
+            <label for="singleDate">Fecha (ISO)</label>
+            <input id="singleDate" type="text" placeholder="2025-09-23T12:00:15Z" />
+          </div>
+        </div>
+        <div class="actions" style="flex-wrap:wrap;">
+          <div>
+            <label for="singleAX">AX</label>
+            <input id="singleAX" type="number" step="0.01" />
+          </div>
+          <div>
+            <label for="singleAY">AY</label>
+            <input id="singleAY" type="number" step="0.01" />
+          </div>
+          <div>
+            <label for="singleAZ">AZ</label>
+            <input id="singleAZ" type="number" step="0.01" />
+          </div>
+          <div>
+            <label for="singleGX">GX</label>
+            <input id="singleGX" type="number" step="0.01" />
+          </div>
+          <div>
+            <label for="singleGY">GY</label>
+            <input id="singleGY" type="number" step="0.01" />
+          </div>
+          <div>
+            <label for="singleGZ">GZ</label>
+            <input id="singleGZ" type="number" step="0.01" />
+          </div>
+          <div>
+            <label for="singleG">G</label>
+            <input id="singleG" type="number" step="0.01" />
+          </div>
+          <div>
+            <label for="singleA">A</label>
+            <input id="singleA" type="number" step="0.01" />
+          </div>
+        </div>
+        <div class="actions">
+          <button onclick="sendSingle()">Enviar 1 paquete</button>
+          <span class="muted" id="singleResult"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="flex" style="justify-content: space-between;">
+        <h3>Muestras recientes</h3>
+        <div class="muted">Fuente: /api/statistic/Board/Analyzer/Samples</div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>MAC</th>
+              <th>Rx</th>
+              <th>RSSI</th>
+              <th>Serv</th>
+              <th>Peak</th>
+            </tr>
+          </thead>
+          <tbody id="samplesBody">
+            <tr><td colspan="6" class="muted">Sin datos aún</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid" style="margin-top:16px;">
+      <div class="card">
+        <h3>RSSI (últimas muestras)</h3>
+        <canvas id="chartRssi" height="180"></canvas>
+      </div>
+      <div class="card">
+        <h3>Aceleración |G| (últimas muestras)</h3>
+        <canvas id="chartAccel" height="180"></canvas>
+      </div>
+      <div class="card">
+        <h3>Batería (V) / Pico</h3>
+        <canvas id="chartPower" height="180"></canvas>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const fmt = n => n?.toLocaleString('es-CL') ?? '-';
+    let chartRssi, chartAccel, chartPower;
+
+    async function fetchJSON(url) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(res.status + ' ' + res.statusText);
+      return res.json();
+    }
+
+    function renderBoardStats(stat) {
+      const el = document.getElementById('boardStats');
+      el.innerHTML = `
+        <div class="metric-row"><span>Exitosos</span><strong>${fmt(stat.successfuls)}</strong></div>
+        <div class="metric-row"><span>CRC errores</span><strong>${fmt(stat.crcErrors)}</strong></div>
+        <div class="metric-row"><span>Errores desconocidos</span><strong>${fmt(stat.unknownErrors)}</strong></div>
+        <div class="muted">Último OK: ${stat.lastSuccessful || 'n/d'}</div>
+      `;
+    }
+
+    function renderQueueStats(stat) {
+      const el = document.getElementById('queueStats');
+      el.innerHTML = `
+        <div class="metric-row"><span>Beacons activos</span><strong>${fmt(stat.beaconsCount)}</strong></div>
+        <div class="metric-row"><span>Total paquetes</span><strong>${fmt(stat.totalPackets)}</strong></div>
+        <div class="metric-row"><span>Únicos</span><strong>${fmt(stat.uniquePackets)}</strong></div>
+        <div class="muted">Board wins: ${JSON.stringify(stat.boardWins || {})}</div>
+      `;
+    }
+
+    function renderSyncStats(az, tcp) {
+      const el = document.getElementById('syncStats');
+      el.innerHTML = `
+        <div class="metric-row"><span>Azure OK (60m)</span><strong>${fmt(az.successfuls)}</strong></div>
+        <div class="metric-row"><span>Azure errores</span><strong>${fmt(az.crcErrors + az.unknownErrors)}</strong></div>
+        <div class="metric-row"><span>TCP OK (60m)</span><strong>${fmt(tcp.successfuls)}</strong></div>
+        <div class="metric-row"><span>TCP errores</span><strong>${fmt(tcp.crcErrors + tcp.unknownErrors)}</strong></div>
+      `;
+    }
+
+    function renderSamples(samples) {
+      const body = document.getElementById('samplesBody');
+      if (!samples || samples.length === 0) {
+        body.innerHTML = '<tr><td colspan="6" class="muted">Sin datos aún</td></tr>';
+        return;
+      }
+      const rows = samples.slice(-12).reverse().map(s => `
+        <tr>
+          <td>${s.date ? new Date(s.date).toLocaleString() : ''}</td>
+          <td>${s.mac}</td>
+          <td>${s.rxId}</td>
+          <td>${s.rssi}</td>
+          <td>${s.serv}</td>
+          <td>${s.peak}</td>
+        </tr>
+      `).join('');
+      body.innerHTML = rows;
+    }
+
+    function ensureCharts() {
+      const common = {
+        type: 'line',
+        options: {
+          responsive: true,
+          scales: {
+            x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+            y: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+          },
+          plugins: { legend: { display: false } },
+          elements: { line: { tension: 0.25 }, point: { radius: 2 } }
+        }
+      };
+      if (!chartRssi) chartRssi = new Chart(document.getElementById('chartRssi'), { ...common, data: { labels: [], datasets: [{ borderColor: '#38bdf8', data: [] }] } });
+      if (!chartAccel) chartAccel = new Chart(document.getElementById('chartAccel'), { ...common, data: { labels: [], datasets: [{ borderColor: '#a855f7', data: [] }] } });
+      if (!chartPower) chartPower = new Chart(document.getElementById('chartPower'), { ...common, data: { labels: [], datasets: [{ label:'Batt', borderColor: '#22c55e', data: [] }, { label:'Peak', borderColor: '#f97316', data: [] }] } });
+    }
+
+    function updateCharts(samples) {
+      ensureCharts();
+      const last = (samples || []).slice(-80); // cap points
+      const labels = last.map(s => s.date ? new Date(s.date).toLocaleTimeString() : '');
+      chartRssi.data.labels = labels;
+      chartRssi.data.datasets[0].data = last.map(s => s.rssi ?? null);
+      chartRssi.update('none');
+
+      chartAccel.data.labels = labels;
+      chartAccel.data.datasets[0].data = last.map(s => s.g ?? s.a ?? null);
+      chartAccel.update('none');
+
+      chartPower.data.labels = labels;
+      chartPower.data.datasets[0].data = last.map(s => s.batt ?? null);
+      chartPower.data.datasets[1].data = last.map(s => s.peak ?? null);
+      chartPower.update('none');
+    }
+
+    async function refresh() {
+      try {
+        const [board, queue, az, tcp, samples] = await Promise.all([
+          fetchJSON('/api/statistic/Board/Period/60'),
+          fetchJSON('/api/statistic/Board/Analyzer'),
+          fetchJSON('/api/statistic/Azure/Period/60'),
+          fetchJSON('/api/statistic/Tcp/Period/60'),
+          fetchJSON('/api/statistic/Board/Analyzer/Samples')
+        ]);
+        renderBoardStats(board);
+        renderQueueStats(queue);
+        renderSyncStats(az, tcp);
+        renderSamples(samples);
+        updateCharts(samples);
+        setStatus('Online', true);
+      } catch (err) {
+        console.error(err);
+        setStatus('Error al leer API', false);
+      }
+    }
+
+    async function generatePackets() {
+      const qty = document.getElementById('qty').value || 10;
+      const dual = document.getElementById('dual').value;
+      const prob = document.getElementById('prob').value || 30;
+      const resultEl = document.getElementById('genResult');
+      try {
+        const url = `/api/test/SGPacket?qty=${qty}&dual=${dual}&probability=${prob}`;
+        const res = await fetch(url, { method: 'POST' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        resultEl.textContent = `Generados ${data.length} paquetes`;
+        refresh();
+      } catch (err) {
+        resultEl.textContent = 'Error al generar';
+        console.error(err);
+      }
+    }
+
+    async function sendSingle() {
+      const resEl = document.getElementById('singleResult');
+      const numOrNull = (id) => {
+        const v = document.getElementById(id).value;
+        return v === '' ? null : Number(v);
+      };
+      const payload = {
+        mac: document.getElementById('singleMac').value || '01-02-03-04-05-06',
+        gwId: numOrNull('singleGw') ?? 1,
+        rxId: numOrNull('singleRx') ?? 1,
+        rxAntId: numOrNull('singleRxAnt') ?? 1,
+        rxFw: document.getElementById('singleRxFw').value || '3.006',
+        seq: numOrNull('singleSeq') ?? 1,
+        serv: numOrNull('singleServ') ?? 1,
+        rssi: numOrNull('singleRssi') ?? -50,
+        fw: document.getElementById('singleFw').value || '1.0.0',
+        batt: numOrNull('singleBatt') ?? 3.7,
+        temp: numOrNull('singleTemp') ?? 25,
+        peak: numOrNull('singlePeak') ?? 0,
+        state: document.getElementById('singleState').value || '1',
+        error: numOrNull('singleError') ?? 0
+      };
+      const dateStr = document.getElementById('singleDate').value;
+      if (dateStr) payload.date = dateStr;
+      const ax = numOrNull('singleAX');
+      const ay = numOrNull('singleAY');
+      const az = numOrNull('singleAZ');
+      const gx = numOrNull('singleGX');
+      const gy = numOrNull('singleGY');
+      const gz = numOrNull('singleGZ');
+      const g = numOrNull('singleG');
+      const a = numOrNull('singleA');
+      if (ax !== null) payload.ax = ax;
+      if (ay !== null) payload.ay = ay;
+      if (az !== null) payload.az = az;
+      if (gx !== null) payload.gx = gx;
+      if (gy !== null) payload.gy = gy;
+      if (gz !== null) payload.gz = gz;
+      if (g !== null) payload.g = g;
+      if (a !== null) payload.a = a;
+
+      try {
+        const res = await fetch('/api/test/Packet', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        await res.json();
+        resEl.textContent = `Enviado 1 paquete`;
+        refresh();
+      } catch (err) {
+        resEl.textContent = 'Error al enviar';
+        console.error(err);
+      }
+    }
+
+    function setStatus(text, ok) {
+      const chip = document.getElementById('statusChip');
+      chip.textContent = text;
+      chip.style.color = ok ? 'var(--success)' : 'var(--danger)';
+      chip.style.borderColor = ok ? 'rgba(34,197,94,0.4)' : 'rgba(249,115,22,0.4)';
+      chip.style.background = ok ? 'rgba(34,197,94,0.12)' : 'rgba(249,115,22,0.12)';
+    }
+
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>
